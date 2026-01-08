@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Wordle Family League</title>
+  <style>
+    body {
+      background: #121213;
+      color: white;
+      font-family: Arial, sans-serif;
+      text-align: center;
+      padding: 20px;
+    }
+    h1 { color: #6aaa64; }
+    input, button {
+      padding: 10px;
+      margin: 6px;
+      font-size: 15px;
+      border-radius: 6px;
+      border: none;
+    }
+    button {
+      background: #6aaa64;
+      color: white;
+      cursor: pointer;
+    }
+    table {
+      margin: auto;
+      margin-top: 20px;
+      width: 90%;
+      border-collapse: collapse;
+    }
+    th, td {
+      border: 1px solid #3a3a3c;
+      padding: 8px;
+    }
+    th { background: #3a3a3c; }
+    .winner {
+      font-size: 18px;
+      margin-top: 10px;
+      color: #6aaa64;
+    }
+  </style>
+</head>
+<body>
+
+<h1>🟩 Wordle Family League 🟩</h1>
+<p id="week"></p>
+
+<input id="name" placeholder="Your Name">
+<input id="tries" placeholder="Tries (1–6 or X)">
+<button onclick="submitScore()">Submit</button>
+
+<h2>🏆 Weekly Champion</h2>
+<div id="champion" class="winner">—</div>
+
+<h2>📊 Leaderboard</h2>
+<table>
+  <thead>
+    <tr>
+      <th>Name</th>
+      <th>Total Points</th>
+    </tr>
+  </thead>
+  <tbody id="leaderboard"></tbody>
+</table>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<script>
+/* 🔥 Your Firebase Config (FIXED) */
+const firebaseConfig = {
+  apiKey: "AIzaSyCOc3PfPRdQSC3v1nOOx2kwO_3j_XflMiA",
+  authDomain: "wordle-scoreboard-f81c3.firebaseapp.com",
+  projectId: "wordle-scoreboard-f81c3",
+  storageBucket: "wordle-scoreboard-f81c3.firebasestorage.app",
+  messagingSenderId: "345366728242",
+  appId: "1:345366728242:web:f0f09cadf4839f4e51762b",
+  databaseURL: "https://wordle-scoreboard-f81c3-default-rtdb.firebaseio.com"
+};
+
+firebase.initializeApp(firebaseConfig);
+const db = firebase.database();
+
+/* Fixed family room */
+const FAMILY_CODE = "FAMILY";
+
+/* Auto week calculation */
+function getWeekKey() {
+  const now = new Date();
+  const firstJan = new Date(now.getFullYear(), 0, 1);
+  const week = Math.ceil((((now - firstJan) / 86400000) + firstJan.getDay() + 1) / 7);
+  return `${now.getFullYear()}-W${week}`;
+}
+
+const WEEK_KEY = getWeekKey();
+document.getElementById("week").innerText = `Week: ${WEEK_KEY}`;
+
+/* Remember name on this device */
+const nameInput = document.getElementById("name");
+if (localStorage.getItem("wordleName")) {
+  nameInput.value = localStorage.getItem("wordleName");
+}
+
+/* Submit score */
+function submitScore() {
+  const name = nameInput.value.trim();
+  let tries = document.getElementById("tries").value.trim().toUpperCase();
+
+  if (!name || !tries) {
+    alert("Please enter name and tries");
+    return;
+  }
+
+  localStorage.setItem("wordleName", name);
+
+  let points = 0;
+  if (tries !== "X") {
+    tries = parseInt(tries);
+    if (tries < 1 || tries > 6) {
+      alert("Tries must be 1–6 or X");
+      return;
+    }
+    if (tries === 1) points = 4;
+    else if (tries === 2) points = 3;
+    else if (tries === 3) points = 2;
+    else points = 1;
+  }
+
+  db.ref(`rooms/${FAMILY_CODE}/${WEEK_KEY}/${name}`)
+    .transaction(current => (current || 0) + points)
+    .then(() => {
+      console.log("Score submitted");
+    })
+    .catch(err => {
+      alert("Firebase error: " + err.message);
+    });
+
+  document.getElementById("tries").value = "";
+}
+
+/* Live leaderboard */
+db.ref(`rooms/${FAMILY_CODE}/${WEEK_KEY}`).on("value", snap => {
+  const data = snap.val() || {};
+  const board = document.getElementById("leaderboard");
+  board.innerHTML = "";
+
+  let champName = "—";
+  let champScore = 0;
+
+  Object.entries(data)
+    .sort((a, b) => b[1] - a[1])
+    .forEach(([name, score]) => {
+      if (score > champScore) {
+        champScore = score;
+        champName = name;
+      }
+      const row = document.createElement("tr");
+      row.innerHTML = `<td>${name}</td><td>${score}</td>`;
+      board.appendChild(row);
+    });
+
+  document.getElementById("champion").innerText =
+    champName === "—" ? "—" : `${champName} (${champScore} pts)`;
+});
+</script>
+
+</body>
+</html>
